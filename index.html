@@ -16,6 +16,7 @@
 <style>
 :root{color-scheme:light;--bg:#d6e9fb;--surf:#ffffff;--ink:#12304f;--mute:#566f8a;--line:#bcd5ee;--acc:#1f6fc2;--onacc:#ffffff;--hi:#f5b82e;--onhi:#2a1f00;--bad:#b3392b;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme='dark']{color-scheme:dark;--bg:#0e1b2b;--surf:#16283d;--ink:#e6eef8;--mute:#93a8c0;--line:#2a4160;--acc:#5aa9f0;--onacc:#06192b;--hi:#f5b82e;--onhi:#2a1f00;--bad:#ef8a7c}
 *{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.4}
@@ -62,6 +63,10 @@ small.d{display:block;color:var(--mute);font-size:.78rem;font-weight:400}
 .chk{display:flex;align-items:center;gap:10px;padding:6px 0}
 .chk input{width:22px;height:22px;flex:none;padding:0;accent-color:var(--acc)}
 #info p{margin:0}
+#scan{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+#scan.hide{display:none}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88%;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}
+.nm{flex:1;min-width:0}
 .disp{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:right;min-height:84px}
 .disp small{display:block;color:var(--mute);min-height:1.3em}
 .disp b{font-size:2.3rem;font-weight:800;overflow-wrap:anywhere}
@@ -80,7 +85,7 @@ small.d{display:block;color:var(--mute);font-size:.78rem;font-weight:400}
 <div class="lang" id="lang"><button id="infoBtn" aria-label="Info">ⓘ</button><button data-l="de">DE</button><button data-l="tr">TR</button><button data-l="en">EN</button></div>
 <section id="tab-list">
 <h1>Einkaufsliste</h1>
-<input id="cash" placeholder="Mitgenommenes Geld in €" aria-label="Mitgenommenes Geld" inputmode="decimal">
+<input id="cash" placeholder="Geld" aria-label="Geld" inputmode="decimal">
 <div class="stats"><div><small>Ausgegeben</small><b id="spent">0,00 €</b></div><div><small>Übrig</small><b id="cashLeft">–</b></div><div><small>Noch offen</small><b id="open">0,00 €</b></div></div>
 <form id="addForm" class="add" onsubmit="return false">
 <input id="iName" placeholder="Was brauchst du?" aria-label="Artikel" autocomplete="off">
@@ -88,6 +93,8 @@ small.d{display:block;color:var(--mute);font-size:.78rem;font-weight:400}
 <input id="iPrice" placeholder="€ Preis" aria-label="Preis pro Stück" inputmode="decimal">
 </form>
 <button class="btn" id="addBtn">Hinzufügen</button>
+<button class="btn ghost" id="scanBtn" style="margin-top:8px"><span aria-hidden="true">📷 </span>Kassenzettel scannen</button>
+<input type="file" id="scanFile" accept="image/*" class="hide">
 <ul id="list"></ul>
 <div class="sum"><span>Liste gesamt</span><b id="listSum">0,00 €</b></div>
 <div class="row" style="margin-top:10px">
@@ -129,12 +136,13 @@ small.d{display:block;color:var(--mute);font-size:.78rem;font-weight:400}
 <h2>Auf dem iPhone installieren</h2>
 <div class="card"><p>In Safari öffnen, Teilen-Symbol antippen und Zum Home-Bildschirm wählen.</p></div>
 <div class="card" style="margin-top:8px"><p>Deine Listen bleiben nur auf deinem Handy gespeichert.</p></div>
+<div class="card" style="margin-top:8px"><label class="chk"><input type="checkbox" id="dark"> Dunkelmodus</label></div>
 <h2>Mit Freunden teilen</h2>
 <button class="btn" id="shareBtn">App teilen</button>
 <h2>Was soll besser werden?</h2>
 <div class="card">
 <label class="chk"><input type="checkbox"> Kategorien</label>
-<label class="chk"><input type="checkbox"> Dunkelmodus</label>
+<label class="chk"><input type="checkbox"> Kassenzettel scannen</label>
 <label class="chk"><input type="checkbox"> Listen mit Freunden teilen</label>
 <input id="idea" placeholder="Deine Idee …" aria-label="Idee" style="margin:8px 0">
 <button class="btn" id="ideaBtn">Vorschlag senden</button>
@@ -142,6 +150,13 @@ small.d{display:block;color:var(--mute);font-size:.78rem;font-weight:400}
 </section>
 </main>
 
+<div id="scan" class="hide"><div class="sheet">
+<h2 style="margin-top:0">Erkannte Artikel prüfen</h2>
+<p id="scanMsg" class="empty"></p>
+<ul id="scanList"></ul>
+<div class="sum"><span>Gesamt</span><b id="scanSum">0,00 €</b></div>
+<div class="row" style="margin-top:10px"><button class="btn ghost" id="scanNo">Abbrechen</button><button class="btn" id="scanOk">Übernehmen</button></div>
+</div></div>
 <nav role="tablist">
 <button role="tab" id="b-list" aria-selected="true">Einkauf</button>
 <button role="tab" id="b-calc" aria-selected="false">Rechner</button>
@@ -153,7 +168,7 @@ let lang=(()=>{try{const x=localStorage.getItem('av-lang');return ['de','tr','en
 const LOC={de:'de-AT',tr:'tr-TR',en:'en-GB'};
 const eur=n=>new Intl.NumberFormat(LOC[lang],{style:'currency',currency:'EUR'}).format(n||0);
 const dt=ts=>new Date(ts).toLocaleString(LOC[lang],{dateStyle:'short',timeStyle:'short'});
-const T={tr:{'Info':'Bilgi','Korbklar hilft dir beim Einkaufen: Liste führen, abhaken, Preise zusammenrechnen und Ausgaben im Blick behalten.':'Korbklar alışverilerde yardımcı olur: liste tut, işaretle, fiyatları topla ve harcamalarını takip et.','Auf dem iPhone installieren':'iPhone\'a yükle','In Safari öffnen, Teilen-Symbol antippen und Zum Home-Bildschirm wählen.':'Safari\'de aç, Paylaş simgesine dokun ve Ana Ekrana Ekle\'yi seç.','Deine Listen bleiben nur auf deinem Handy gespeichert.':'Listelerin yalnızca telefonunda saklanır.','Mit Freunden teilen':'Arkadaşlarla paylaş','App teilen':'Uygulamayı paylaş','Was soll besser werden?':'Neler daha iyi olmalı?','Kategorien':'Kategoriler','Dunkelmodus':'Karanlık mod','Listen mit Freunden teilen':'Listeleri arkadaşlarla paylaş','Deine Idee …':'Fikrin …','Vorschlag senden':'Öneri gönder','Kopiert':'Kopyalandı','Einkauf abschließen':'Alışverişi bitir','Vorige Einkaufsliste':'Önceki alışveriş listesi','Liste übernehmen':'Listeyi geri al','Löschen':'Sil','Noch keine vorigen Einkaufslisten.':'Henüz önceki liste yok.','Einkaufsliste':'Alışveriş listesi','Mitgenommenes Geld in €':'Yanıma aldığım para (€)','Ausgegeben':'Harcanan','Übrig':'Kalan','Noch offen':'Alınacaklar','Was brauchst du?':'Ne lazım?','Anz.':'Adet','€ Preis':'€ Fiyat','€ Stück':'€ Birim fiyat','Hinzufügen':'Ekle','Liste gesamt':'Liste toplamı','Erledigte löschen':'Alınanları sil','Summe zu Ausgaben':'Toplamı harcamalara ekle','Einkauf':'Alışveriş','Rechner':'Hesap makinesi','Verlauf':'Geçmiş','Verlauf löschen':'Geçmişi sil','Ausgabenrechner':'Harcama hesaplayıcı','Budget in €':'Bütçe (€)','Wofür?':'Ne için?','€ Betrag':'€ Tutar','Ausgabe hinzufügen':'Harcama ekle','Ausgaben gesamt':'Toplam harcama','Alle Ausgaben löschen':'Tüm harcamaları sil','Ausgabe':'Harcama','Noch nichts auf der Liste. Tippe oben einen Artikel ein.':'Listede henüz bir şey yok. Yukarıya bir ürün yaz.','Noch keine Ausgaben eingetragen.':'Henüz harcama yok.','Noch keine Berechnungen.':'Henüz hesaplama yok.','Noch übrig:':'Kalan:','Über Budget:':'Bütçe aşımı:','Wirklich alle löschen? Nochmal tippen':'Emin misin? Tekrar dokun'},en:{'Korbklar hilft dir beim Einkaufen: Liste führen, abhaken, Preise zusammenrechnen und Ausgaben im Blick behalten.':'Korbklar helps you shop: keep a list, check items off, add up prices and track your spending.','Auf dem iPhone installieren':'Install on iPhone','In Safari öffnen, Teilen-Symbol antippen und Zum Home-Bildschirm wählen.':'Open in Safari, tap the Share icon and choose Add to Home Screen.','Deine Listen bleiben nur auf deinem Handy gespeichert.':'Your lists are stored on your phone only.','Mit Freunden teilen':'Share with friends','App teilen':'Share app','Was soll besser werden?':'What should be better?','Kategorien':'Categories','Dunkelmodus':'Dark mode','Listen mit Freunden teilen':'Share lists with friends','Deine Idee …':'Your idea …','Vorschlag senden':'Send suggestion','Kopiert':'Copied','Einkauf abschließen':'Finish shopping','Vorige Einkaufsliste':'Previous shopping list','Liste übernehmen':'Use this list','Löschen':'Delete','Noch keine vorigen Einkaufslisten.':'No previous shopping lists yet.','Einkaufsliste':'Shopping list','Mitgenommenes Geld in €':'Money taken (€)','Ausgegeben':'Spent','Übrig':'Left','Noch offen':'Still to buy','Was brauchst du?':'What do you need?','Anz.':'Qty','€ Preis':'€ Price','€ Stück':'€ Each','Hinzufügen':'Add','Liste gesamt':'List total','Erledigte löschen':'Clear checked','Summe zu Ausgaben':'Add total to expenses','Einkauf':'Shopping','Rechner':'Calculator','Verlauf':'History','Verlauf löschen':'Clear history','Ausgabenrechner':'Expense calculator','Budget in €':'Budget (€)','Wofür?':'For what?','€ Betrag':'€ Amount','Ausgabe hinzufügen':'Add expense','Ausgaben gesamt':'Total expenses','Alle Ausgaben löschen':'Delete all expenses','Ausgabe':'Expense','Noch nichts auf der Liste. Tippe oben einen Artikel ein.':'Nothing on the list yet. Type an item above.','Noch keine Ausgaben eingetragen.':'No expenses yet.','Noch keine Berechnungen.':'No calculations yet.','Noch übrig:':'Left:','Über Budget:':'Over budget:','Wirklich alle löschen? Nochmal tippen':'Really delete all? Tap again'}};
+const T={tr:{'Kassenzettel scannen':'Fişi tara','Erkannte Artikel prüfen':'Algılanan ürünleri kontrol et','Übernehmen':'Onayla','Abbrechen':'İptal','Gesamt':'Toplam','Kassenzettel':'Fiş','Lese Kassenzettel …':'Fiş okunuyor …','Keine Artikel erkannt. Foto heller und gerader aufnehmen.':'Ürün algılanmadı. Fotoğrafı daha aydınlık ve düz çek.','Texterkennung nicht verfügbar. Bitte Internet prüfen und die App über die GitHub-Adresse öffnen.':'Metin tanıma kullanılamıyor. İnterneti kontrol et ve uygulamayı GitHub adresinden aç.','Info':'Bilgi','Korbklar hilft dir beim Einkaufen: Liste führen, abhaken, Preise zusammenrechnen und Ausgaben im Blick behalten.':'Korbklar alışverilerde yardımcı olur: liste tut, işaretle, fiyatları topla ve harcamalarını takip et.','Auf dem iPhone installieren':'iPhone\'a yükle','In Safari öffnen, Teilen-Symbol antippen und Zum Home-Bildschirm wählen.':'Safari\'de aç, Paylaş simgesine dokun ve Ana Ekrana Ekle\'yi seç.','Deine Listen bleiben nur auf deinem Handy gespeichert.':'Listelerin yalnızca telefonunda saklanır.','Mit Freunden teilen':'Arkadaşlarla paylaş','App teilen':'Uygulamayı paylaş','Was soll besser werden?':'Neler daha iyi olmalı?','Kategorien':'Kategoriler','Dunkelmodus':'Karanlık mod','Listen mit Freunden teilen':'Listeleri arkadaşlarla paylaş','Deine Idee …':'Fikrin …','Vorschlag senden':'Öneri gönder','Kopiert':'Kopyalandı','Einkauf abschließen':'Alışverişi bitir','Vorige Einkaufsliste':'Önceki alışveriş listesi','Liste übernehmen':'Listeyi geri al','Löschen':'Sil','Noch keine vorigen Einkaufslisten.':'Henüz önceki liste yok.','Einkaufsliste':'Alışveriş listesi','Geld':'Para','Ausgegeben':'Harcanan','Übrig':'Kalan','Noch offen':'Alınacaklar','Was brauchst du?':'Ne lazım?','Anz.':'Adet','€ Preis':'€ Fiyat','€ Stück':'€ Birim fiyat','Hinzufügen':'Ekle','Liste gesamt':'Liste toplamı','Erledigte löschen':'Alınanları sil','Summe zu Ausgaben':'Toplamı harcamalara ekle','Einkauf':'Alışveriş','Rechner':'Hesap makinesi','Verlauf':'Geçmiş','Verlauf löschen':'Geçmişi sil','Ausgabenrechner':'Harcama hesaplayıcı','Budget in €':'Bütçe (€)','Wofür?':'Ne için?','€ Betrag':'€ Tutar','Ausgabe hinzufügen':'Harcama ekle','Ausgaben gesamt':'Toplam harcama','Alle Ausgaben löschen':'Tüm harcamaları sil','Ausgabe':'Harcama','Noch nichts auf der Liste. Tippe oben einen Artikel ein.':'Listede henüz bir şey yok. Yukarıya bir ürün yaz.','Noch keine Ausgaben eingetragen.':'Henüz harcama yok.','Noch keine Berechnungen.':'Henüz hesaplama yok.','Noch übrig:':'Kalan:','Über Budget:':'Bütçe aşımı:','Wirklich alle löschen? Nochmal tippen':'Emin misin? Tekrar dokun'},en:{'Kassenzettel scannen':'Scan receipt','Erkannte Artikel prüfen':'Check detected items','Übernehmen':'Apply','Abbrechen':'Cancel','Gesamt':'Total','Kassenzettel':'Receipt','Lese Kassenzettel …':'Reading receipt …','Keine Artikel erkannt. Foto heller und gerader aufnehmen.':'No items detected. Take the photo brighter and straighter.','Texterkennung nicht verfügbar. Bitte Internet prüfen und die App über die GitHub-Adresse öffnen.':'Text recognition unavailable. Check your internet and open the app from the GitHub address.','Korbklar hilft dir beim Einkaufen: Liste führen, abhaken, Preise zusammenrechnen und Ausgaben im Blick behalten.':'Korbklar helps you shop: keep a list, check items off, add up prices and track your spending.','Auf dem iPhone installieren':'Install on iPhone','In Safari öffnen, Teilen-Symbol antippen und Zum Home-Bildschirm wählen.':'Open in Safari, tap the Share icon and choose Add to Home Screen.','Deine Listen bleiben nur auf deinem Handy gespeichert.':'Your lists are stored on your phone only.','Mit Freunden teilen':'Share with friends','App teilen':'Share app','Was soll besser werden?':'What should be better?','Kategorien':'Categories','Dunkelmodus':'Dark mode','Listen mit Freunden teilen':'Share lists with friends','Deine Idee …':'Your idea …','Vorschlag senden':'Send suggestion','Kopiert':'Copied','Einkauf abschließen':'Finish shopping','Vorige Einkaufsliste':'Previous shopping list','Liste übernehmen':'Use this list','Löschen':'Delete','Noch keine vorigen Einkaufslisten.':'No previous shopping lists yet.','Einkaufsliste':'Shopping list','Geld':'Money','Ausgegeben':'Spent','Übrig':'Left','Noch offen':'Still to buy','Was brauchst du?':'What do you need?','Anz.':'Qty','€ Preis':'€ Price','€ Stück':'€ Each','Hinzufügen':'Add','Liste gesamt':'List total','Erledigte löschen':'Clear checked','Summe zu Ausgaben':'Add total to expenses','Einkauf':'Shopping','Rechner':'Calculator','Verlauf':'History','Verlauf löschen':'Clear history','Ausgabenrechner':'Expense calculator','Budget in €':'Budget (€)','Wofür?':'For what?','€ Betrag':'€ Amount','Ausgabe hinzufügen':'Add expense','Ausgaben gesamt':'Total expenses','Alle Ausgaben löschen':'Delete all expenses','Ausgabe':'Expense','Noch nichts auf der Liste. Tippe oben einen Artikel ein.':'Nothing on the list yet. Type an item above.','Noch keine Ausgaben eingetragen.':'No expenses yet.','Noch keine Berechnungen.':'No calculations yet.','Noch übrig:':'Left:','Über Budget:':'Over budget:','Wirklich alle löschen? Nochmal tippen':'Really delete all? Tap again'}};
 const tx=s=>(T[lang]&&T[lang][s])||s;
 function tr(){
  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
@@ -185,7 +200,7 @@ function updateStats(){
  $('spent').textContent=eur(spent);
  $('open').textContent=eur(tot-spent);
  const c=num(S.cash),l=$('cashLeft');
- if(S.cash&&c>0){const r=c-spent;l.textContent=eur(r);l.className=r<0?'neg':''}else{l.textContent='–';l.className=''}
+ if(S.cash&&c>0){const r=c-tot;l.textContent=eur(r);l.className=r<0?'neg':''}else{l.textContent='–';l.className=''}
 }
 function renderList(){
  const el=$('list');
@@ -305,6 +320,59 @@ $('keys').addEventListener('click',e=>{
  paint();
 });
 
+function parseReceipt(txt){
+ const skip=/\b(summe|zwischensumme|mwst|ust|steuer|netto|brutto|bar|karte|r[üu]ckgeld|gegeben|zahlung|toplam|kdv|nakit|tutar|subtotal|tax|change|cash|visa|mastercard|iban|tel|datum|uhr|ec)\b/i;
+ const items=[];
+ for(const raw of txt.split('\n')){
+  const l=raw.trim();if(!l)continue;
+  const m=l.match(/^(.*?)[\s.:*]*(-?\d{1,4}[.,]\s?\d{2})\s*(?:[A-Za-z*€]{0,2})?$/);
+  if(!m)continue;
+  const p=parseFloat(m[2].replace(/\s/g,'').replace(',','.'));
+  if(/\b(summe|total|gesamt|toplam)\b/i.test(l))continue;
+  let nm=m[1].replace(/^\d+\s*[xX×]\s*/,'').replace(/[€|_]+$/,'').trim();
+  if(skip.test(nm)||nm.length<2||!(p>0))continue;
+  const q=l.match(/^(\d+)\s*[xX×]\s/),qty=q?Math.max(1,+q[1]):1;
+  if(q)nm=nm.replace(/\s+\d{1,4}[.,]\d{2}$/,'');
+  items.push({name:nm,qty,price:Math.round(p/qty*100)/100});
+ }
+ return items;
+}
+function loadTess(){return new Promise((ok,no)=>{
+ if(window.Tesseract)return ok();
+ const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+ s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function shrink(f){try{const b=await createImageBitmap(f);const k=Math.min(1,2000/Math.max(b.width,b.height));const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c}catch(e){return f}}
+function scanRows(){return [...$('scanList').children].map(li=>{const [c,n,p]=li.querySelectorAll('input');return{on:c.checked,name:n.value.trim(),price:num(p.value),qty:+li.dataset.q||1}}).filter(r=>r.on&&r.name)}
+function scanSumUpd(){$('scanSum').textContent=eur(scanRows().reduce((a,r)=>a+r.price*r.qty,0))}
+function openScan(msg,items){
+ $('scanMsg').textContent=msg;
+ $('scanList').innerHTML=items.map(i=>`<li class="it" data-q="${i.qty}"><div class="top"><input type="checkbox" checked><input class="nm" value="${esc(i.name)}"><input class="pin" inputmode="decimal" value="${String(i.price).replace('.',',')}"></div></li>`).join('');
+ $('scan').classList.remove('hide');scanSumUpd();tr();
+}
+$('scanBtn').onclick=()=>$('scanFile').click();
+$('scanFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ openScan(tx('Lese Kassenzettel …'),[]);
+ try{
+  await loadTess();
+  const img=await shrink(f);
+  const {data}=await Tesseract.recognize(img,{de:'deu',tr:'tur',en:'eng'}[lang]||'deu');
+  const items=parseReceipt(data.text);
+  openScan(items.length?'':tx('Keine Artikel erkannt. Foto heller und gerader aufnehmen.'),items);
+ }catch(err){openScan(tx('Texterkennung nicht verfügbar. Bitte Internet prüfen und die App über die GitHub-Adresse öffnen.'),[])}
+};
+$('scanList').addEventListener('input',scanSumUpd);
+$('scanList').addEventListener('change',scanSumUpd);
+$('scanNo').onclick=()=>$('scan').classList.add('hide');
+$('scanOk').onclick=()=>{
+ const rows=scanRows();
+ if(rows.length){
+  rows.forEach(r=>S.items.push({id:uid(),name:r.name,qty:r.qty,price:r.price,done:true}));
+  S.exp.push({id:uid(),name:'Kassenzettel',amt:rows.reduce((a,r)=>a+r.price*r.qty,0),ts:Date.now()});
+  save();renderList();renderExp();
+ }
+ $('scan').classList.add('hide');
+};
 function setLang(l){
  lang=l;try{localStorage.setItem('av-lang',l)}catch(e){}
  document.documentElement.lang=l;
@@ -319,9 +387,18 @@ async function shareTxt(b,orig,txt,url){
  try{await navigator.clipboard.writeText(url?txt+' '+url:txt);flash(b,orig,'Kopiert')}catch(e){}
 }
 $('infoBtn').onclick=()=>showTab('info');
+function setDark(on){
+ document.documentElement.dataset.theme=on?'dark':'light';
+ $('dark').checked=on;
+ const m=document.querySelector('meta[name=theme-color]');if(m)m.content=on?'#0e1b2b':'#d6e9fb';
+ try{localStorage.setItem('av-dark',on?'1':'0')}catch(e){}
+}
+$('dark').addEventListener('change',e=>setDark(e.target.checked));
+let d0=false;try{d0=localStorage.getItem('av-dark')==='1'}catch(e){}
+setDark(d0);
 $('shareBtn').onclick=e=>shareTxt(e.currentTarget,'App teilen',{de:'Probier Korbklar aus: Einkaufsliste mit Rechner.',tr:'Korbklar\'ı dene: hesap makineli alışveriş listesi.',en:'Try Korbklar: a shopping list with a calculator.'}[lang],location.href);
 $('ideaBtn').onclick=e=>{
- const c=[...document.querySelectorAll('#info .chk input:checked')].map(i=>i.parentNode.textContent.trim());
+ const c=[...document.querySelectorAll('#info .chk input:checked:not(#dark)')].map(i=>i.parentNode.textContent.trim());
  const m=$('idea').value.trim();
  if(!c.length&&!m)return;
  shareTxt(e.currentTarget,'Vorschlag senden','Korbklar – '+tx('Was soll besser werden?')+' '+c.join(', ')+(m?' | '+m:''));
